@@ -1508,22 +1508,30 @@
           </div>
         </div>
 
-        <!-- Working Contact Form -->
+        <!-- Working Contact Form (Delivered via FormSubmit to gopikrishnayadam53@gmail.com) -->
         <div class="contact-form-panel">
-          <form id="contact-form">
+          <form id="contact-form" action="https://formsubmit.co/gopikrishnayadam53@gmail.com" method="POST">
+            <!-- FormSubmit Configuration (also used as non-JS fallback) -->
+            <input type="hidden" name="_subject" value="New Portfolio Message — Yadam Gopikrishna">
+            <input type="hidden" name="_template" value="table">
+            <input type="hidden" name="_captcha" value="false">
+            <input type="hidden" name="_next" value="https://yadamgopikrishna.github.io/Portfolio/#contact">
+            <!-- Spam Honeypot (hidden from users and assistive tech) -->
+            <input type="text" name="_honey" class="visually-hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
+
             <div class="form-group">
-              <label for="contact-name" class="form-label">Your Name <span style="color: var(--accent-rose);">*</span></label>
-              <input type="text" id="contact-name" class="form-input" placeholder="e.g. Alex Smith" required>
+              <label for="contact-name" class="form-label">Your Name <span aria-hidden="true" style="color: var(--accent-rose);">*</span></label>
+              <input type="text" id="contact-name" name="name" class="form-input" placeholder="e.g. Alex Smith" autocomplete="name" maxlength="100" enterkeyhint="next" required>
             </div>
 
             <div class="form-group">
-              <label for="contact-email" class="form-label">Email Address <span style="color: var(--accent-rose);">*</span></label>
-              <input type="email" id="contact-email" class="form-input" placeholder="e.g. alex@example.com" required>
+              <label for="contact-email" class="form-label">Email Address <span aria-hidden="true" style="color: var(--accent-rose);">*</span></label>
+              <input type="email" id="contact-email" name="email" class="form-input" placeholder="e.g. alex@example.com" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="254" enterkeyhint="next" required>
             </div>
 
             <div class="form-group">
               <label for="contact-subject" class="form-label">Subject / Inquiry Type</label>
-              <select id="contact-subject" class="form-select">
+              <select id="contact-subject" name="inquiry_type" class="form-select">
                 <option value="Internship / Full-time Opportunity">Internship / Full-time Opportunity</option>
                 <option value="AI / ML Project Collaboration">AI / ML Project Collaboration</option>
                 <option value="General Discussion / Networking">General Discussion / Networking</option>
@@ -1532,13 +1540,15 @@
             </div>
 
             <div class="form-group">
-              <label for="contact-message" class="form-label">Message <span style="color: var(--accent-rose);">*</span></label>
-              <textarea id="contact-message" class="form-textarea" placeholder="Hello Gopikrishna, I would like to discuss..." required></textarea>
+              <label for="contact-message" class="form-label">Message <span aria-hidden="true" style="color: var(--accent-rose);">*</span></label>
+              <textarea id="contact-message" name="message" class="form-textarea" placeholder="Hello Gopikrishna, I would like to discuss..." maxlength="5000" required></textarea>
             </div>
 
             <button type="submit" class="btn-form-submit">
-              <i class="fa-solid fa-paper-plane"></i> Send Message
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span>Send Message</span>
             </button>
+
+            <div id="form-status" class="form-status" role="status" aria-live="polite" hidden></div>
           </form>
         </div>
       </div>

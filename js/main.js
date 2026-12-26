@@ -621,59 +621,212 @@ function initProjectModals() {
 }
 
 /* --------------------------------------------------------------------------
-   11. Contact Form Interactive Handler & Toast Dispatcher
+   11. Contact Form Real Email Dispatcher (FormSubmit AJAX + Mailto Fallback)
    -------------------------------------------------------------------------- */
 function initContactForm() {
   const form = document.getElementById('contact-form');
   if (!form) return;
 
-  form.addEventListener('submit', (e) => {
+  const CONTACT_EMAIL = 'gopikrishnayadam53@gmail.com';
+  const FORMSUBMIT_AJAX_URL = `https://formsubmit.co/ajax/${CONTACT_EMAIL}`;
+  const statusEl = document.getElementById('form-status');
+  const nameInput = document.getElementById('contact-name');
+  const emailInput = document.getElementById('contact-email');
+  const subjectInput = document.getElementById('contact-subject');
+  const messageInput = document.getElementById('contact-message');
+  const submitBtn = form.querySelector('.btn-form-submit');
+  const originalBtnContent = submitBtn.innerHTML;
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  // Clear inline validation state as the user edits
+  [nameInput, emailInput, messageInput].forEach((field) => {
+    field.addEventListener('input', () => {
+      field.setCustomValidity('');
+      field.removeAttribute('aria-invalid');
+    });
+  });
+
+  function setStatus(type, text, mailtoHref, mailtoLabel) {
+    if (!statusEl) return;
+    statusEl.className = `form-status ${type}`;
+    statusEl.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    statusEl.textContent = '';
+
+    const icon = document.createElement('i');
+    if (type === 'success') {
+      icon.className = 'fa-solid fa-circle-check';
+    } else if (type === 'warning') {
+      icon.className = 'fa-solid fa-envelope-circle-check';
+    } else {
+      icon.className = 'fa-solid fa-circle-exclamation';
+    }
+    icon.setAttribute('aria-hidden', 'true');
+    icon.style.marginTop = '0.15rem';
+    icon.style.flexShrink = '0';
+
+    const body = document.createElement('span');
+    body.appendChild(document.createTextNode(text));
+    if (mailtoHref && mailtoLabel) {
+      body.appendChild(document.createTextNode(' '));
+      const link = document.createElement('a');
+      link.href = mailtoHref;
+      link.textContent = mailtoLabel;
+      body.appendChild(link);
+    }
+
+    statusEl.appendChild(icon);
+    statusEl.appendChild(body);
+    statusEl.hidden = false;
+  }
+
+  function buildMailtoUrl(name, email, subject, message) {
+    const mailSubject = `[Portfolio] ${subject} — ${name}`;
+    const mailBody = `Name: ${name}\nEmail: ${email}\nInquiry Type: ${subject}\n\n${message}`;
+    return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`;
+  }
+
+  function resetButton(delayMs = 0) {
+    const restore = () => {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = originalBtnContent;
+      submitBtn.style.background = '';
+    };
+    if (delayMs > 0) {
+      setTimeout(restore, delayMs);
+    } else {
+      restore();
+    }
+  }
+
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    const name = document.getElementById('contact-name').value.trim();
-    const email = document.getElementById('contact-email').value.trim();
-    const subject = document.getElementById('contact-subject').value;
-    const message = document.getElementById('contact-message').value.trim();
-    const submitBtn = form.querySelector('.btn-form-submit');
-
-    if (!name || !email || !message) {
-      showToast('Please fill out all required fields.', 'error');
+    // Silently ignore bot submissions caught by the honeypot field
+    const honeyInput = form.querySelector('input[name="_honey"]');
+    if (honeyInput && honeyInput.value.trim() !== '') {
+      form.reset();
       return;
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    const name = nameInput.value.trim();
+    const email = emailInput.value.trim();
+    const subject = subjectInput.value;
+    const message = messageInput.value.trim();
+
+    if (!name) {
+      nameInput.setAttribute('aria-invalid', 'true');
+      nameInput.focus();
+      setStatus('error', 'Please enter your name.');
+      showToast('Please enter your name.', 'error');
+      return;
+    }
+
+    if (!email || !emailRegex.test(email)) {
+      emailInput.setAttribute('aria-invalid', 'true');
+      emailInput.focus();
+      setStatus('error', 'Please enter a valid email address.');
       showToast('Please enter a valid email address.', 'error');
       return;
     }
 
-    // Button loading state
-    const originalContent = submitBtn.innerHTML;
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Transmitting Message...';
+    if (!message) {
+      messageInput.setAttribute('aria-invalid', 'true');
+      messageInput.focus();
+      setStatus('error', 'Please enter your message.');
+      showToast('Please enter your message.', 'error');
+      return;
+    }
 
-    // Simulate reliable dispatch & mailto trigger
-    setTimeout(() => {
+    const mailtoHref = buildMailtoUrl(name, email, subject, message);
+
+    // FormSubmit blocks requests sent directly from file:// pages
+    if (window.location.protocol === 'file:') {
+      setStatus(
+        'warning',
+        'Contact form delivery requires opening this site via HTTP/HTTPS (such as GitHub Pages). You can still send your message directly:',
+        mailtoHref,
+        `Email ${CONTACT_EMAIL}`
+      );
+      showToast('Please open this page on a web server or use the direct email link.', 'error');
+      return;
+    }
+
+    // Loading state to prevent duplicate submissions
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span>Sending Message...</span>';
+    if (statusEl) statusEl.hidden = true;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      const response = await fetch(FORMSUBMIT_AJAX_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          name,
+          email,
+          inquiry_type: subject,
+          message,
+          _subject: `[Portfolio] ${subject} — from ${name}`,
+          _replyto: email,
+          _template: 'table',
+          _captcha: 'false',
+          _honey: ''
+        }),
+        signal: controller.signal
+      });
+
+      clearTimeout(timeoutId);
+
+      let data = {};
       try {
-        const storedMessages = JSON.parse(localStorage.getItem('portfolio_messages') || '[]');
-        storedMessages.push({ name, email, subject, message, date: new Date().toISOString() });
-        localStorage.setItem('portfolio_messages', JSON.stringify(storedMessages));
-      } catch (err) {
-        console.log('LocalStorage not available');
+        data = await response.json();
+      } catch (_) {
+        data = {};
       }
 
-      submitBtn.innerHTML = '<i class="fa-solid fa-check"></i> Message Transmitted!';
-      submitBtn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
-      showToast(`Thank you ${name}! Your message has been sent successfully to Yadam Gopikrishna.`, 'success');
+      const apiSuccess = response.ok && (data.success === true || data.success === 'true');
+      const apiMessage = typeof data.message === 'string' ? data.message : '';
+      const needsActivation = /activat|confirm|verify/i.test(apiMessage);
 
-      form.reset();
-
-      setTimeout(() => {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = originalContent;
-        submitBtn.style.background = '';
-      }, 3500);
-    }, 1200);
+      if (apiSuccess) {
+        submitBtn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> <span>Message Sent!</span>';
+        submitBtn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+        setStatus(
+          'success',
+          `Thank you, ${name}! Your message has been delivered to ${CONTACT_EMAIL}. I will reply to ${email} soon.`
+        );
+        showToast(`Message sent successfully to ${CONTACT_EMAIL}!`, 'success');
+        form.reset();
+        resetButton(3500);
+      } else if (needsActivation) {
+        setStatus(
+          'warning',
+          `Almost ready! FormSubmit sent a one-time activation email to ${CONTACT_EMAIL}. Once activated, form messages arrive automatically. In the meantime, you can`,
+          mailtoHref,
+          'send via your email app.'
+        );
+        showToast(`One-time activation email sent to ${CONTACT_EMAIL}.`, 'warning');
+        resetButton(0);
+      } else {
+        throw new Error(apiMessage || `Server returned status ${response.status}`);
+      }
+    } catch (err) {
+      clearTimeout(timeoutId);
+      console.error('Contact form submission failed:', err);
+      setStatus(
+        'error',
+        `Could not send your message automatically right now. Please`,
+        mailtoHref,
+        `email ${CONTACT_EMAIL} directly.`
+      );
+      showToast('Failed to send message. Please use the direct email link below.', 'error');
+      resetButton(0);
+    }
   });
 }
 
@@ -681,12 +834,27 @@ function showToast(message, type = 'success') {
   const container = document.getElementById('toast-container') || createToastContainer();
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  
-  const icon = type === 'success' 
-    ? '<i class="fa-solid fa-circle-check" style="color: #10b981; font-size: 1.1rem;"></i>' 
-    : '<i class="fa-solid fa-circle-exclamation" style="color: #f43f5e; font-size: 1.1rem;"></i>';
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
 
-  toast.innerHTML = `${icon} <span>${message}</span>`;
+  const icon = document.createElement('i');
+  if (type === 'success') {
+    icon.className = 'fa-solid fa-circle-check';
+    icon.style.color = '#10b981';
+  } else if (type === 'warning') {
+    icon.className = 'fa-solid fa-envelope-circle-check';
+    icon.style.color = '#f59e0b';
+  } else {
+    icon.className = 'fa-solid fa-circle-exclamation';
+    icon.style.color = '#f43f5e';
+  }
+  icon.style.fontSize = '1.1rem';
+  icon.setAttribute('aria-hidden', 'true');
+
+  const textSpan = document.createElement('span');
+  textSpan.textContent = message;
+
+  toast.appendChild(icon);
+  toast.appendChild(textSpan);
   container.appendChild(toast);
 
   setTimeout(() => {
@@ -694,13 +862,15 @@ function showToast(message, type = 'success') {
     toast.style.transform = 'translateY(10px)';
     toast.style.transition = 'all 0.3s ease';
     setTimeout(() => toast.remove(), 300);
-  }, 4000);
+  }, 5000);
 }
 
 function createToastContainer() {
   const div = document.createElement('div');
   div.id = 'toast-container';
   div.className = 'toast-container';
+  div.setAttribute('role', 'status');
+  div.setAttribute('aria-live', 'polite');
   document.body.appendChild(div);
   return div;
 }
